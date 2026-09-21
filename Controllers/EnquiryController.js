@@ -12,12 +12,14 @@ const getInstitutionLimitData = async (institutionId) => {
     const data = snapshot.val();
 
     if (!data) {
-      // Return default if no limit set
       return {
         institutionId,
         freeLimit: DEFAULT_FREE_LIMIT,
         customLimit: 0,
         totalLimit: DEFAULT_FREE_LIMIT,
+        planId: null,              // ✅
+        planName: null,            // ✅
+        planPrice: null,           // ✅
         lastUpdatedAt: null
       };
     }
@@ -27,6 +29,9 @@ const getInstitutionLimitData = async (institutionId) => {
       freeLimit: data.freeLimit || DEFAULT_FREE_LIMIT,
       customLimit: data.customLimit || 0,
       totalLimit: (data.freeLimit || DEFAULT_FREE_LIMIT) + (data.customLimit || 0),
+      planId: data.planId || null,          // ✅ INCLUDE PLAN
+      planName: data.planName || null,      // ✅ INCLUDE PLAN
+      planPrice: data.planPrice || null,    // ✅ INCLUDE PLAN
       lastUpdatedAt: data.lastUpdatedAt || null,
       ...data
     };
@@ -37,6 +42,9 @@ const getInstitutionLimitData = async (institutionId) => {
       freeLimit: DEFAULT_FREE_LIMIT,
       customLimit: 0,
       totalLimit: DEFAULT_FREE_LIMIT,
+      planId: null,
+      planName: null,
+      planPrice: null,
       lastUpdatedAt: null
     };
   }
@@ -236,19 +244,22 @@ const getInstitutionEnquiries = async (req, res) => {
     const lockedEnquiries = enquiriesArray.slice(totalLimit);
 
     // Return with limit info
-    res.status(200).json({
+        res.status(200).json({
       success: true,
-      data: enquiriesArray,                    // All enquiries (for admin)
-      visibleEnquiries: visibleEnquiries,      // Only visible (for institution)
-      lockedCount: lockedEnquiries.length,     // Count of locked
+      data: enquiriesArray,
+      visibleEnquiries: visibleEnquiries,
+      lockedCount: lockedEnquiries.length,
       limit: {
         freeLimit: limitInfo.freeLimit,
         customLimit: limitInfo.customLimit,
-        totalLimit: limitInfo.totalLimit
+        totalLimit: limitInfo.totalLimit,
+        planId: limitInfo.planId,           // ✅
+        planName: limitInfo.planName,       // ✅
+        planPrice: limitInfo.planPrice,     // ✅
+        lastUpdatedAt: limitInfo.lastUpdatedAt
       },
       count: enquiriesArray.length
     });
-
   } catch (error) {
     console.error('❌ Error fetching institution enquiries:', error);
     res.status(500).json({
@@ -513,10 +524,29 @@ const deleteEnquiry = async (req, res) => {
 // ================================================================
 
 // ============ SET / UPDATE INSTITUTION LIMIT (Admin Only) ============
+// ============ SET / UPDATE INSTITUTION LIMIT (Admin Only) ============
 const setInstitutionLimit = async (req, res) => {
   try {
     const { institutionId } = req.params;
-    const { customLimit, institutionName, institutionType, institutionEmail, note } = req.body;
+    const {
+      customLimit,
+      institutionName,
+      institutionType,
+      institutionEmail,
+      note,
+      // ✅ NEW: plan fields from request
+      planId,
+      planName,
+      planPrice
+    } = req.body;
+
+    console.log('📥 Received limit update:', {
+      institutionId,
+      customLimit,
+      planId,
+      planName,
+      planPrice
+    });
 
     if (!institutionId) {
       return res.status(400).json({ success: false, message: 'Institution ID is required' });
@@ -540,18 +570,20 @@ const setInstitutionLimit = async (req, res) => {
     let limitData;
 
     if (existingData) {
-      // Update existing
       const model = new InstitutionLimitModel(existingData);
       model.updateLimit(Number(customLimit), req.user?.email || 'admin', note || '');
-      
+
       limitData = {
         ...model.toJSON(),
         institutionName: institutionName || existingData.institutionName || '',
         institutionType: institutionType || existingData.institutionType || '',
-        institutionEmail: institutionEmail || existingData.institutionEmail || ''
+        institutionEmail: institutionEmail || existingData.institutionEmail || '',
+        // ✅ CRITICAL: explicitly set plan fields
+        planId: planId || null,
+        planName: planName || null,
+        planPrice: planPrice || null
       };
     } else {
-      // Create new
       const model = new InstitutionLimitModel({
         institutionId,
         institutionName: institutionName || '',
@@ -560,12 +592,15 @@ const setInstitutionLimit = async (req, res) => {
         freeLimit: DEFAULT_FREE_LIMIT,
         customLimit: Number(customLimit),
         totalLimit,
+        // ✅ CRITICAL: pass plan to constructor
+        planId: planId || null,
+        planName: planName || null,
+        planPrice: planPrice || null,
         lastUpdatedBy: req.user?.email || 'admin'
       });
-      
+
       limitData = model.toJSON();
-      
-      // Add initial history
+
       limitData.limitHistory = [{
         id: `hist_${Date.now()}`,
         action: 'initial_setup',
@@ -577,9 +612,16 @@ const setInstitutionLimit = async (req, res) => {
       }];
     }
 
+    console.log('💾 Saving to Firebase:', {
+      planId: limitData.planId,
+      planName: limitData.planName,
+      customLimit: limitData.customLimit,
+      totalLimit: limitData.totalLimit
+    });
+
     await limitRef.set(limitData);
 
-    console.log(`✅ Institution limit set: ${institutionId} → ${totalLimit} total`);
+    console.log(`✅ Institution limit set: ${institutionId} → ${totalLimit} total, plan: ${planName || 'none'}`);
 
     res.status(200).json({
       success: true,
