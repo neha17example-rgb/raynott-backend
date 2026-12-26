@@ -15,6 +15,7 @@ const BestSellersController = require('../Controllers/BestSellers');
 const BookDemoController = require('../Controllers/BookaDemoController');
 const EnquiryController=require('../Controllers/EnquiryController')
 const PlansController=require('../Controllers/PlanController')
+const SettingsController = require('../Controllers/SettingsController');
 
 const { db } = require('../firebaseAdmin'); 
 
@@ -319,5 +320,21 @@ router.put('/admin/plans/:id', verifyAdmin,  PlansController.updatePlan);
 router.delete('/admin/plans/:id', verifyAdmin,  PlansController.deletePlan);
 router.patch('/admin/plans/:id/toggle-active', verifyAdmin, PlansController.togglePlanActive);
 router.post('/admin/plans/seed-defaults', verifyAdmin, PlansController.seedDefaultPlans);
+
+// ============ SETTINGS / LOCATIONS ROUTES ============
+
+// Public: get visible locations (dropdowns on frontend)
+router.get('/locations', SettingsController.getAllLocations);
+router.get('/locations/:id', SettingsController.getLocationById);
+
+// Admin: full management
+router.get('/admin/locations', verifyAdmin, verifyAuth, SettingsController.getAllLocations);
+router.get('/admin/locations/:id', verifyAdmin, verifyAuth, SettingsController.getLocationById);
+router.post('/admin/locations', verifyAdmin, verifyAuth, SettingsController.addLocation);
+router.put('/admin/locations/:id', verifyAdmin, verifyAuth, SettingsController.updateLocation);
+router.patch('/admin/locations/:id/toggle-visibility', verifyAdmin, verifyAuth, SettingsController.toggleLocationVisibility);
+router.delete('/admin/locations/:id', verifyAdmin, verifyAuth, SettingsController.deleteLocation);
+router.post('/admin/locations/bulk', verifyAdmin, verifyAuth, SettingsController.bulkAddLocations);
+
 
 module.exports = router;
