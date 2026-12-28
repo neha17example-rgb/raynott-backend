@@ -335,6 +335,8 @@ router.put('/admin/locations/:id', verifyAdmin, verifyAuth, SettingsController.u
 router.patch('/admin/locations/:id/toggle-visibility', verifyAdmin, verifyAuth, SettingsController.toggleLocationVisibility);
 router.delete('/admin/locations/:id', verifyAdmin, verifyAuth, SettingsController.deleteLocation);
 router.post('/admin/locations/bulk', verifyAdmin, verifyAuth, SettingsController.bulkAddLocations);
-
+router.post('/city-requests', SettingsController.requestCity);
+router.get('/admin/city-requests', verifyAdmin, verifyAuth, SettingsController.getCityRequests);
+router.put('/admin/city-requests/:id/resolve', verifyAdmin, verifyAuth, SettingsController.resolveCityRequest);
 
 module.exports = router;

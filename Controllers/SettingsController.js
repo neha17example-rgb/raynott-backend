@@ -343,6 +343,54 @@ const bulkAddLocations = async (req, res) => {
   }
 };
 
+const requestCity = async (req, res) => {
+  try {
+    const { name, note } = req.body;
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'City name required' });
+    }
+    const key = name.trim().toLowerCase().replace(/\s+/g, '_');
+    const ref = db.ref(`settings/cityRequests/${key}`);
+    const snap = await ref.once('value');
+    const existing = snap.val();
+
+    const payload = existing
+      ? { ...existing, count: (existing.count || 1) + 1, lastRequestedAt: new Date().toISOString() }
+      : { name: name.trim(), count: 1, status: 'pending', requestedAt: new Date().toISOString(), lastRequestedAt: new Date().toISOString(), note: note || '' };
+
+    await ref.set(payload);
+    res.status(200).json({ success: true });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+const getCityRequests = async (req, res) => {
+  try {
+    const snap = await db.ref('settings/cityRequests').once('value');
+    const data = snap.val() || {};
+    const list = Object.entries(data)
+      .map(([id, v]) => ({ id, ...v }))
+      .sort((a, b) => (b.count || 0) - (a.count || 0));
+    res.json({ success: true, data: list });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+};
+
+const resolveCityRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    await db.ref(`settings/cityRequests/${id}`).update({
+      status: 'resolved',
+      resolvedAt: new Date().toISOString()
+    });
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ success: false, message: e.message });
+  }
+};
+
 module.exports = {
   getAllLocations,
   getLocationById,
@@ -350,5 +398,8 @@ module.exports = {
   updateLocation,
   toggleLocationVisibility,
   deleteLocation,
-  bulkAddLocations
+  bulkAddLocations,
+  requestCity,
+  getCityRequests,
+  resolveCityRequest
 };
