@@ -340,3 +340,5 @@ router.get('/admin/city-requests', verifyAdmin, verifyAuth, SettingsController.g
 router.put('/admin/city-requests/:id/resolve', verifyAdmin, verifyAuth, SettingsController.resolveCityRequest);
 
 module.exports = router;
+
+
