@@ -338,7 +338,17 @@ router.post('/admin/locations/bulk', verifyAdmin, verifyAuth, SettingsController
 router.post('/city-requests', SettingsController.requestCity);
 router.get('/admin/city-requests', verifyAdmin, verifyAuth, SettingsController.getCityRequests);
 router.put('/admin/city-requests/:id/resolve', verifyAdmin, verifyAuth, SettingsController.resolveCityRequest);
+// ============ MENU VISIBILITY (Header + Categories) ============
+
+// Public — Header & Categories read this on mount
+router.get('/visibility', SettingsController.getVisibility);
+
+// Admin — full or partial update
+router.get('/admin/visibility', verifyAdmin, verifyAuth, SettingsController.getVisibility);
+router.put('/admin/visibility', verifyAdmin, verifyAuth, SettingsController.updateVisibility);
+
+// Admin — flip a single flag
+// e.g. PATCH /admin/visibility/header/allTeachers
+router.patch('/admin/visibility/:group/:key', verifyAdmin, verifyAuth, SettingsController.toggleVisibilityFlag);
 
 module.exports = router;
-
-

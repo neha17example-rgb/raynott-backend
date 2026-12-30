@@ -1,8 +1,9 @@
 // Controllers/SettingsController.js
 const { db } = require('../firebaseAdmin');
-const { LocationModel } = require('../Models/SettingsModel');
+const { LocationModel, VisibilityModel  } = require('../Models/SettingsModel');
 
 const LOCATIONS_PATH = 'settings/locations';
+const VISIBILITY_PATH = 'settings/visibility';
 
 // ============ GET ALL LOCATIONS ============
 const getAllLocations = async (req, res) => {
@@ -390,6 +391,99 @@ const resolveCityRequest = async (req, res) => {
     res.status(500).json({ success: false, message: e.message });
   }
 };
+// ============ GET MENU VISIBILITY (public) ============
+const getVisibility = async (req, res) => {
+  try {
+    const snapshot = await db.ref(VISIBILITY_PATH).once('value');
+    const data = snapshot.val() || {};
+    const model = new VisibilityModel(data);
+
+    res.status(200).json({
+      success: true,
+      data: model.toJSON(),
+    });
+  } catch (error) {
+    console.error('❌ Error fetching visibility:', error);
+    // Fail-safe: return defaults so frontend never breaks
+    res.status(200).json({
+      success: true,
+      data: new VisibilityModel().toJSON(),
+    });
+  }
+};
+
+// ============ UPDATE MENU VISIBILITY (admin, full/partial) ============
+const updateVisibility = async (req, res) => {
+  try {
+    const { header, categories } = req.body || {};
+
+    const snapshot = await db.ref(VISIBILITY_PATH).once('value');
+    const existing = snapshot.val() || {};
+    const model = new VisibilityModel(existing);
+
+    if (header) model.merge('header', header);
+    if (categories) model.merge('categories', categories);
+
+    const errors = model.validate();
+    if (errors.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Validation failed',
+        errors,
+      });
+    }
+
+    await db.ref(VISIBILITY_PATH).set(model.toJSON());
+
+    res.status(200).json({
+      success: true,
+      message: 'Visibility updated',
+      data: model.toJSON(),
+    });
+  } catch (error) {
+    console.error('❌ Error updating visibility:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update visibility',
+      error: error.message,
+    });
+  }
+};
+
+// ============ TOGGLE A SINGLE FLAG (admin) ============
+// PATCH /admin/settings/visibility/:group/:key
+const toggleVisibilityFlag = async (req, res) => {
+  try {
+    const { group, key } = req.params;
+
+    const snapshot = await db.ref(VISIBILITY_PATH).once('value');
+    const existing = snapshot.val() || {};
+    const model = new VisibilityModel(existing);
+
+    const newValue = model.toggle(group, key);
+    if (newValue === null) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid visibility key: ${group}.${key}`,
+      });
+    }
+
+    await db.ref(VISIBILITY_PATH).set(model.toJSON());
+
+    res.status(200).json({
+      success: true,
+      message: `${group}.${key} is now ${newValue ? 'visible' : 'hidden'}`,
+      data: model.toJSON(),
+    });
+  } catch (error) {
+    console.error('❌ Error toggling visibility flag:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to toggle visibility',
+      error: error.message,
+    });
+  }
+};
 
 module.exports = {
   getAllLocations,
@@ -401,5 +495,8 @@ module.exports = {
   bulkAddLocations,
   requestCity,
   getCityRequests,
-  resolveCityRequest
+  resolveCityRequest,
+    getVisibility,
+  updateVisibility,
+  toggleVisibilityFlag,
 };

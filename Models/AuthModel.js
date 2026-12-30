@@ -240,7 +240,7 @@ static async parentLogin(email, password) {
       try {
         const existingUser = await admin.auth().getUserByEmail(email);
         if (existingUser) {
-          return { success: false, error: "Email already registered" };
+          return { success: false, error: "Email already registered .Use another Email Id" };
         }
       } catch (error) {
         if (error.code !== 'auth/user-not-found') {
@@ -303,7 +303,7 @@ static async parentLogin(email, password) {
       try {
         const existingUser = await admin.auth().getUserByEmail(email);
         if (existingUser) {
-          return { success: false, error: "Email already registered" };
+          return { success: false, error: "Email already registered. Use another Email Id" };
         }
       } catch (error) {
         if (error.code !== 'auth/user-not-found') {
