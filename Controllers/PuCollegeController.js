@@ -3,10 +3,13 @@ const { uploadToFirebase } = require('../Middleware/uploadMiddleware');
 const PUCollege = require('../Models/PuCollegeModel');
 const ReviewModel = require('../Models/PuCollegeReview');
 
+// Boolean coercion helper
+const toBool = (v) => v === true || v === 'true' || v === '1' || v === 1;
+
 // Helper function to clean undefined values from object
 const cleanUndefinedValues = (obj) => {
   const cleaned = { ...obj };
-  Object.keys(cleaned).forEach(key => {
+  Object.keys(cleaned).forEach((key) => {
     if (cleaned[key] === undefined || cleaned[key] === null) {
       delete cleaned[key];
     }
@@ -27,13 +30,12 @@ const safeParse = (data, defaultValue = null) => {
   return data;
 };
 
-// Add a new PU College
+// ============ ADD PU COLLEGE ============
 const addPUCollege = async (req, res) => {
   try {
     console.log('Request files:', req.files);
     console.log('Request body:', req.body);
 
-    // Parse stringified fields safely
     const parsedData = {
       ...req.body,
       streams: safeParse(req.body.streams, []),
@@ -51,142 +53,129 @@ const addPUCollege = async (req, res) => {
       campusSize: req.body.campusSize || '',
       classrooms: req.body.classrooms || '',
       collegeImagePreview: undefined,
-      rating: 0, // Initialize rating
-      reviewCount: 0 // Initialize review count
+      rating: 0,
+      reviewCount: 0,
+      // NEW: home visibility flag
+      showOnHome: toBool(req.body.showOnHome),
     };
 
-    // Clean undefined values
     const cleanedData = cleanUndefinedValues(parsedData);
 
-    // Create PU college instance with parsed data
     const puCollegeData = new PUCollege(cleanedData);
 
-    // Validate required fields
     const validationErrors = puCollegeData.validate();
     if (validationErrors.length > 0) {
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
-        errors: validationErrors
+        errors: validationErrors,
       });
     }
 
-    // Upload PU college image if provided
-    if (req.files && req.files.collegeImage && Array.isArray(req.files.collegeImage) && req.files.collegeImage[0]) {
-      console.log('Uploading PU college image:', req.files.collegeImage[0].originalname);
+    if (
+      req.files &&
+      req.files.collegeImage &&
+      Array.isArray(req.files.collegeImage) &&
+      req.files.collegeImage[0]
+    ) {
       try {
-        puCollegeData.collegeImage = await uploadToFirebase(req.files.collegeImage[0], 'pucolleges/images');
-        console.log('PU college image uploaded to:', puCollegeData.collegeImage);
+        puCollegeData.collegeImage = await uploadToFirebase(
+          req.files.collegeImage[0],
+          'pucolleges/images'
+        );
       } catch (uploadError) {
         console.error('Failed to upload PU college image:', uploadError);
         puCollegeData.collegeImage = '';
       }
     } else {
-      console.log('No PU college image found in request');
       puCollegeData.collegeImage = '';
     }
 
-    // Upload gallery photos if provided
-    if (req.files && req.files.photos && Array.isArray(req.files.photos) && req.files.photos.length > 0) {
-      console.log('Uploading gallery photos:', req.files.photos.length);
-      const photoUploads = req.files.photos.map(file =>
-        uploadToFirebase(file, 'pucolleges/gallery').catch(error => {
+    if (
+      req.files &&
+      req.files.photos &&
+      Array.isArray(req.files.photos) &&
+      req.files.photos.length > 0
+    ) {
+      const photoUploads = req.files.photos.map((file) =>
+        uploadToFirebase(file, 'pucolleges/gallery').catch((error) => {
           console.error('Failed to upload photo:', file.originalname, error);
           return null;
         })
       );
-
       const uploadedPhotos = await Promise.all(photoUploads);
-      puCollegeData.photos = uploadedPhotos.filter(photo => photo !== null);
-      console.log('Gallery photos uploaded:', puCollegeData.photos.length);
+      puCollegeData.photos = uploadedPhotos.filter((photo) => photo !== null);
     } else {
-      console.log('No gallery photos found in request');
       puCollegeData.photos = [];
     }
 
-    // Generate a unique ID for the PU college
     const puCollegeRef = db.ref('pucolleges').push();
     const puCollegeId = puCollegeRef.key;
 
-    // Add timestamps
     puCollegeData.createdAt = new Date().toISOString();
     puCollegeData.updatedAt = new Date().toISOString();
 
-    // Clean the final data before saving to Firebase
     const finalData = cleanUndefinedValues({
       id: puCollegeId,
-      ...puCollegeData
+      ...puCollegeData,
     });
 
-    // Save to Firebase
     await puCollegeRef.set(finalData);
 
     res.status(201).json({
       success: true,
       message: 'PU College added successfully',
-      data: finalData
+      data: finalData,
     });
   } catch (error) {
     console.error('Error adding PU college:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to add PU college',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Get all PU Colleges
+// ============ GET ALL PU COLLEGES ============
 const getPUColleges = async (req, res) => {
   try {
-    const puCollegesRef = db.ref('pucolleges');
-    const snapshot = await puCollegesRef.once('value');
+    const snapshot = await db.ref('pucolleges').once('value');
     const puColleges = snapshot.val();
-
-    res.status(200).json({
-      success: true,
-      data: puColleges
-    });
+    res.status(200).json({ success: true, data: puColleges });
   } catch (error) {
     console.error('Error fetching PU colleges:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch PU colleges',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Get a single PU College by ID
+// ============ GET SINGLE PU COLLEGE ============
 const getPUCollege = async (req, res) => {
   try {
     const { id } = req.params;
-    const puCollegeRef = db.ref(`pucolleges/${id}`);
-    const snapshot = await puCollegeRef.once('value');
+    const snapshot = await db.ref(`pucolleges/${id}`).once('value');
     const puCollege = snapshot.val();
 
     if (!puCollege) {
-      return res.status(404).json({
-        success: false,
-        message: 'PU College not found'
-      });
+      return res.status(404).json({ success: false, message: 'PU College not found' });
     }
 
-    res.status(200).json({
-      success: true,
-      data: puCollege
-    });
+    res.status(200).json({ success: true, data: puCollege });
   } catch (error) {
     console.error('Error fetching PU college:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch PU college',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Update a PU College
+// ============ UPDATE PU COLLEGE ============
 const updatePUCollege = async (req, res) => {
   try {
     const { id } = req.params;
@@ -195,20 +184,15 @@ const updatePUCollege = async (req, res) => {
     const existingPUCollege = snapshot.val();
 
     if (!existingPUCollege) {
-      return res.status(404).json({
-        success: false,
-        message: 'PU College not found'
-      });
+      return res.status(404).json({ success: false, message: 'PU College not found' });
     }
 
-    // Parse stringified fields safely
     const updatedData = {
       ...existingPUCollege,
       ...req.body,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
 
-    // Handle parsed fields safely
     if (req.body.streams) {
       updatedData.streams = safeParse(req.body.streams, existingPUCollege.streams || []);
     }
@@ -222,7 +206,11 @@ const updatePUCollege = async (req, res) => {
       updatedData.socialMedia = safeParse(req.body.socialMedia, existingPUCollege.socialMedia || {});
     }
 
-    // Convert numeric fields
+    // NEW: normalize showOnHome if sent
+    if (req.body.showOnHome !== undefined) {
+      updatedData.showOnHome = toBool(req.body.showOnHome);
+    }
+
     if (req.body.totalAnnualFee) updatedData.totalAnnualFee = parseInt(req.body.totalAnnualFee);
     if (req.body.admissionFee) updatedData.admissionFee = parseInt(req.body.admissionFee);
     if (req.body.tuitionFee) updatedData.tuitionFee = parseInt(req.body.tuitionFee);
@@ -230,51 +218,59 @@ const updatePUCollege = async (req, res) => {
     if (req.body.booksUniformsFee) updatedData.booksUniformsFee = parseInt(req.body.booksUniformsFee);
     if (req.body.establishmentYear) updatedData.establishmentYear = parseInt(req.body.establishmentYear);
 
-    // Upload new PU college image if provided
-    if (req.files && req.files.collegeImage && Array.isArray(req.files.collegeImage) && req.files.collegeImage[0]) {
+    if (
+      req.files &&
+      req.files.collegeImage &&
+      Array.isArray(req.files.collegeImage) &&
+      req.files.collegeImage[0]
+    ) {
       try {
-        updatedData.collegeImage = await uploadToFirebase(req.files.collegeImage[0], 'pucolleges/images');
+        updatedData.collegeImage = await uploadToFirebase(
+          req.files.collegeImage[0],
+          'pucolleges/images'
+        );
       } catch (uploadError) {
         console.error('Failed to upload PU college image:', uploadError);
         updatedData.collegeImage = existingPUCollege.collegeImage || '';
       }
     }
 
-    // Upload new gallery photos if provided
-    if (req.files && req.files.photos && Array.isArray(req.files.photos) && req.files.photos.length > 0) {
-      const photoUploads = req.files.photos.map(file =>
-        uploadToFirebase(file, 'pucolleges/gallery').catch(error => {
+    if (
+      req.files &&
+      req.files.photos &&
+      Array.isArray(req.files.photos) &&
+      req.files.photos.length > 0
+    ) {
+      const photoUploads = req.files.photos.map((file) =>
+        uploadToFirebase(file, 'pucolleges/gallery').catch((error) => {
           console.error('Failed to upload photo:', error);
           return null;
         })
       );
       const newPhotos = await Promise.all(photoUploads);
-      const validNewPhotos = newPhotos.filter(photo => photo !== null);
+      const validNewPhotos = newPhotos.filter((photo) => photo !== null);
       updatedData.photos = [...(existingPUCollege.photos || []), ...validNewPhotos];
     }
 
-    // Clean undefined values before saving
     const cleanedData = cleanUndefinedValues(updatedData);
-
-    // Save to Firebase
     await puCollegeRef.set(cleanedData);
 
     res.status(200).json({
       success: true,
       message: 'PU College updated successfully',
-      data: cleanedData
+      data: cleanedData,
     });
   } catch (error) {
     console.error('Error updating PU college:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to update PU college',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Delete a PU College
+// ============ DELETE PU COLLEGE ============
 const deletePUCollege = async (req, res) => {
   try {
     const { id } = req.params;
@@ -283,46 +279,32 @@ const deletePUCollege = async (req, res) => {
     const puCollege = snapshot.val();
 
     if (!puCollege) {
-      return res.status(404).json({
-        success: false,
-        message: 'PU College not found'
-      });
+      return res.status(404).json({ success: false, message: 'PU College not found' });
     }
 
-    // Delete from Firebase
     await puCollegeRef.remove();
-
-    res.status(200).json({
-      success: true,
-      message: 'PU College deleted successfully'
-    });
+    res.status(200).json({ success: true, message: 'PU College deleted successfully' });
   } catch (error) {
     console.error('Error deleting PU college:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete PU college',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Search PU Colleges by filters
+// ============ SEARCH PU COLLEGES ============
 const searchPUColleges = async (req, res) => {
   try {
     const { city, state, typeOfCollege, streams, maxFee } = req.query;
-
-    const puCollegesRef = db.ref('pucolleges');
-    const snapshot = await puCollegesRef.once('value');
+    const snapshot = await db.ref('pucolleges').once('value');
     const puColleges = snapshot.val();
 
     if (!puColleges) {
-      return res.status(200).json({
-        success: true,
-        data: {}
-      });
+      return res.status(200).json({ success: true, data: {} });
     }
 
-    // Filter PU colleges based on query parameters
     const filteredPUColleges = Object.keys(puColleges).reduce((result, key) => {
       const puCollege = puColleges[key];
       let include = true;
@@ -330,103 +312,76 @@ const searchPUColleges = async (req, res) => {
       if (city && puCollege.city && puCollege.city.toLowerCase() !== city.toLowerCase()) {
         include = false;
       }
-
       if (state && puCollege.state && puCollege.state.toLowerCase() !== state.toLowerCase()) {
         include = false;
       }
-
       if (typeOfCollege && puCollege.typeOfCollege !== typeOfCollege) {
         include = false;
       }
-
       if (streams) {
         const streamList = streams.split(',');
-        const hasStream = streamList.some(stream =>
-          puCollege.streams && puCollege.streams.includes(stream)
+        const hasStream = streamList.some(
+          (stream) => puCollege.streams && puCollege.streams.includes(stream)
         );
         if (!hasStream) include = false;
       }
-
       if (maxFee && puCollege.totalAnnualFee > parseInt(maxFee)) {
         include = false;
       }
 
-      if (include) {
-        result[key] = puCollege;
-      }
-
+      if (include) result[key] = puCollege;
       return result;
     }, {});
 
-    res.status(200).json({
-      success: true,
-      data: filteredPUColleges
-    });
+    res.status(200).json({ success: true, data: filteredPUColleges });
   } catch (error) {
     console.error('Error searching PU colleges:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to search PU colleges',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Get all PU College types
+// ============ PU COLLEGE TYPES ============
 const getAllPUCollegeTypes = async (req, res) => {
   try {
-    const puCollegeTypesRef = db.ref('puCollegeTypes');
-    const snapshot = await puCollegeTypesRef.once('value');
+    const snapshot = await db.ref('puCollegeTypes').once('value');
     const puCollegeTypes = snapshot.val();
-
-    res.status(200).json({
-      success: true,
-      data: puCollegeTypes || {}
-    });
+    res.status(200).json({ success: true, data: puCollegeTypes || {} });
   } catch (error) {
     console.error('Error fetching PU college types:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to fetch PU college types',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Create new PU College type
 const createPUCollegeType = async (req, res) => {
   try {
     const { name } = req.body;
-
     if (!name) {
-      return res.status(400).json({
-        success: false,
-        message: 'PU College type name is required'
-      });
+      return res.status(400).json({ success: false, message: 'PU College type name is required' });
     }
 
-    // Check if PU college type already exists
-    const puCollegeTypesRef = db.ref('puCollegeTypes');
-    const snapshot = await puCollegeTypesRef.once('value');
+    const snapshot = await db.ref('puCollegeTypes').once('value');
     const puCollegeTypes = snapshot.val();
-
     const existingType = Object.values(puCollegeTypes || {}).find(
-      type => type.name.toLowerCase() === name.toLowerCase()
+      (type) => type.name.toLowerCase() === name.toLowerCase()
     );
 
     if (existingType) {
-      return res.status(400).json({
-        success: false,
-        message: 'PU College type already exists'
-      });
+      return res.status(400).json({ success: false, message: 'PU College type already exists' });
     }
 
-    // Add new PU college type
-    const newTypeRef = puCollegeTypesRef.push();
+    const newTypeRef = db.ref('puCollegeTypes').push();
     const newType = {
       id: newTypeRef.key,
       name: name.trim(),
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
     };
 
     await newTypeRef.set(newType);
@@ -434,19 +389,18 @@ const createPUCollegeType = async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'PU College type added successfully',
-      data: newType
+      data: newType,
     });
   } catch (error) {
     console.error('Error adding PU college type:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to add PU college type',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Delete PU College type
 const deletePUCollegeType = async (req, res) => {
   try {
     const { id } = req.params;
@@ -455,72 +409,48 @@ const deletePUCollegeType = async (req, res) => {
     const puCollegeType = snapshot.val();
 
     if (!puCollegeType) {
-      return res.status(404).json({
-        success: false,
-        message: 'PU College type not found'
-      });
+      return res.status(404).json({ success: false, message: 'PU College type not found' });
     }
 
     await puCollegeTypeRef.remove();
-
-    res.status(200).json({
-      success: true,
-      message: 'PU College type deleted successfully'
-    });
+    res.status(200).json({ success: true, message: 'PU College type deleted successfully' });
   } catch (error) {
     console.error('Error deleting PU college type:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to delete PU college type',
-      error: error.message
+      error: error.message,
     });
   }
 };
 
-// Add a review for a PU College
+// ============ REVIEWS ============
 const addReview = async (req, res) => {
   try {
     const { text, rating, puCollegeId, author } = req.body;
-
-    // Create review instance
     const reviewData = new ReviewModel({
       text,
       rating: parseInt(rating),
       puCollegeId,
-      author
+      author,
     });
 
-    // Validate review data
     const validationErrors = reviewData.validate();
     if (validationErrors.length > 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Validation failed',
-        errors: validationErrors
-      });
+      return res.status(400).json({ success: false, message: 'Validation failed', errors: validationErrors });
     }
 
-    // Check if PU college exists
     const puCollegeRef = db.ref(`pucolleges/${puCollegeId}`);
     const puCollegeSnapshot = await puCollegeRef.once('value');
     if (!puCollegeSnapshot.exists()) {
-      return res.status(404).json({
-        success: false,
-        message: 'PU College not found'
-      });
+      return res.status(404).json({ success: false, message: 'PU College not found' });
     }
 
-    // Generate a unique ID for the review
     const reviewRef = db.ref(`reviews/${puCollegeId}`).push();
     const reviewId = reviewRef.key;
 
-    // Save review to Firebase
-    await reviewRef.set({
-      id: reviewId,
-      ...reviewData
-    });
+    await reviewRef.set({ id: reviewId, ...reviewData });
 
-    // Update PU college's average rating and review count
     const reviewsSnapshot = await db.ref(`reviews/${puCollegeId}`).once('value');
     const reviews = reviewsSnapshot.val() || {};
     const reviewList = Object.values(reviews);
@@ -531,51 +461,36 @@ const addReview = async (req, res) => {
     await puCollegeRef.update({
       rating: avgRating.toFixed(1),
       reviewCount: reviewList.length,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     });
 
     res.status(201).json({
       success: true,
       message: 'Review added successfully',
-      data: {
-        id: reviewId,
-        ...reviewData
-      }
+      data: { id: reviewId, ...reviewData },
     });
   } catch (error) {
     console.error('Error adding review:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to add review',
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to add review', error: error.message });
   }
 };
 
-// Get reviews for a PU College
 const getReviews = async (req, res) => {
   try {
     const { puCollegeId } = req.params;
-    const reviewsRef = db.ref(`reviews/${puCollegeId}`);
-    const snapshot = await reviewsRef.once('value');
+    const snapshot = await db.ref(`reviews/${puCollegeId}`).once('value');
     const reviews = snapshot.val() || {};
-
     res.status(200).json({
       success: true,
       data: Object.values(reviews),
-      count: Object.keys(reviews).length
+      count: Object.keys(reviews).length,
     });
   } catch (error) {
     console.error('Error fetching reviews:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch reviews',
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to fetch reviews', error: error.message });
   }
 };
 
-// Like a review
 const likeReview = async (req, res) => {
   try {
     const { puCollegeId, reviewId } = req.params;
@@ -584,32 +499,21 @@ const likeReview = async (req, res) => {
     const review = snapshot.val();
 
     if (!review) {
-      return res.status(404).json({
-        success: false,
-        message: 'Review not found'
-      });
+      return res.status(404).json({ success: false, message: 'Review not found' });
     }
 
     await reviewRef.update({
       likes: (review.likes || 0) + 1,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     });
 
-    res.status(200).json({
-      success: true,
-      message: 'Review liked successfully'
-    });
+    res.status(200).json({ success: true, message: 'Review liked successfully' });
   } catch (error) {
     console.error('Error liking review:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to like review',
-      error: error.message
-    });
+    res.status(500).json({ success: false, message: 'Failed to like review', error: error.message });
   }
 };
 
-// Dislike a review
 const dislikeReview = async (req, res) => {
   try {
     const { puCollegeId, reviewId } = req.params;
@@ -618,27 +522,78 @@ const dislikeReview = async (req, res) => {
     const review = snapshot.val();
 
     if (!review) {
-      return res.status(404).json({
-        success: false,
-        message: 'Review not found'
-      });
+      return res.status(404).json({ success: false, message: 'Review not found' });
     }
 
     await reviewRef.update({
       dislikes: (review.dislikes || 0) + 1,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
+    });
+
+    res.status(200).json({ success: true, message: 'Review disliked successfully' });
+  } catch (error) {
+    console.error('Error disliking review:', error);
+    res.status(500).json({ success: false, message: 'Failed to dislike review', error: error.message });
+  }
+};
+
+// ============ TOGGLE SHOW-ON-HOME (admin) ============
+const toggleHomeVisibility = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const puCollegeRef = db.ref(`pucolleges/${id}`);
+    const snapshot = await puCollegeRef.once('value');
+    const existing = snapshot.val();
+
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'PU College not found' });
+    }
+
+    const newValue = !existing.showOnHome;
+
+    await puCollegeRef.update({
+      showOnHome: newValue,
+      updatedAt: new Date().toISOString(),
     });
 
     res.status(200).json({
       success: true,
-      message: 'Review disliked successfully'
+      message: newValue ? 'PU College shown on Home' : 'PU College hidden from Home',
+      data: { id, showOnHome: newValue },
     });
   } catch (error) {
-    console.error('Error disliking review:', error);
+    console.error('Error toggling home visibility (puCollege):', error);
     res.status(500).json({
       success: false,
-      message: 'Failed to dislike review',
-      error: error.message
+      message: 'Failed to toggle home visibility',
+      error: error.message,
+    });
+  }
+};
+
+// ============ PUBLIC — HOME PU COLLEGES ============
+const getHomePUColleges = async (req, res) => {
+  try {
+    const { city } = req.query;
+    const snapshot = await db.ref('pucolleges').once('value');
+    const data = snapshot.val() || {};
+
+    let list = Object.entries(data)
+      .map(([id, p]) => ({ id, ...p }))
+      .filter((p) => p.showOnHome === true);
+
+    if (city) {
+      const target = city.trim().toLowerCase();
+      list = list.filter((p) => (p.city || '').trim().toLowerCase() === target);
+    }
+
+    res.status(200).json({ success: true, data: list, count: list.length });
+  } catch (error) {
+    console.error('Error fetching home PU colleges:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch home PU colleges',
+      error: error.message,
     });
   }
 };
@@ -656,5 +611,8 @@ module.exports = {
   addReview,
   getReviews,
   likeReview,
-  dislikeReview
+  dislikeReview,
+  // NEW
+  toggleHomeVisibility,
+  getHomePUColleges,
 };

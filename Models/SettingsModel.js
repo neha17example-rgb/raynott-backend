@@ -152,4 +152,9 @@ class VisibilityModel {
   }
 }
 
-module.exports = { LocationModel, SettingsModel, VisibilityModel, DEFAULT_VISIBILITY };
+// Boolean coercion helper — accepts true/'true'/'1', returns false otherwise
+function toBool(v) {
+  return v === true || v === 'true' || v === '1' || v === 1;
+}
+
+module.exports = { LocationModel, SettingsModel, VisibilityModel, DEFAULT_VISIBILITY,toBool };

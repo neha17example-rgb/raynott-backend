@@ -78,6 +78,10 @@ router.post('/admin/schools/:schoolId/reviews', schoolController.addReview);
 router.get('/schools/:schoolId/reviews', schoolController.getReviews);
 router.put('/schools/:schoolId/reviews/:reviewId/like', schoolController.likeReview);
 router.put('/schools/:schoolId/reviews/:reviewId/dislike', schoolController.dislikeReview);
+// Public — homepage
+router.get('/schools/home', schoolController.getHomeSchools);
+// Admin — toggle
+router.patch('/admin/schools/:id/toggle-home', verifyAdmin, verifyAuth, schoolController.toggleHomeVisibility);
 
 // Colleges Routes
 router.post('/admin/addcolleges', 
@@ -106,6 +110,9 @@ router.post('/admin/colleges/:collegeId/reviews', CollegeController.addReview);
 router.get('/colleges/:collegeId/reviews', CollegeController.getReviews);
 router.put('/colleges/:collegeId/reviews/:reviewId/like', CollegeController.likeReview);
 router.put('/colleges/:collegeId/reviews/:reviewId/dislike', CollegeController.dislikeReview);
+router.get('/colleges/home', CollegeController.getHomeColleges);
+// Admin — toggle
+router.patch('/admin/colleges/:id/toggle-home', verifyAdmin, verifyAuth, CollegeController.toggleHomeVisibility);
 
 // PU Colleges Routes
 router.post('/admin/addpucolleges', 
@@ -134,6 +141,8 @@ router.post('/admin/pucolleges/:puCollegeId/reviews', PUCollegeController.addRev
 router.get('/pucolleges/:puCollegeId/reviews', PUCollegeController.getReviews);
 router.put('/pucolleges/:puCollegeId/reviews/:reviewId/like', PUCollegeController.likeReview);
 router.put('/pucolleges/:puCollegeId/reviews/:reviewId/dislike', PUCollegeController.dislikeReview);
+router.get('/pucolleges/home', PUCollegeController.getHomePUColleges);
+router.patch('/admin/pucolleges/:id/toggle-home', verifyAdmin, verifyAuth, PUCollegeController.toggleHomeVisibility);
 
 // Tuition/Coaching Centers Routes
 router.post('/admin/addtuitioncoaching', 
@@ -162,6 +171,8 @@ router.post('/admin/tuitioncoaching/:tuitionCoachingId/reviews', TuitionCoaching
 router.get('/tuitioncoaching/:tuitionCoachingId/reviews', TuitionCoachingController.getReviews);
 router.put('/tuitioncoaching/:tuitionCoachingId/reviews/:reviewId/like', TuitionCoachingController.likeReview);
 router.put('/tuitioncoaching/:tuitionCoachingId/reviews/:reviewId/dislike', TuitionCoachingController.dislikeReview);
+router.get('/tuitioncoaching/home', TuitionCoachingController.getHomeTuitionCoachings);
+router.patch('/admin/tuitioncoaching/:id/toggle-home', verifyAdmin, verifyAuth, TuitionCoachingController.toggleHomeVisibility);
 
 // Teachers Routes
 router.post('/admin/addteachers', upload.fields([
@@ -190,6 +201,8 @@ router.put('/teachers/professional/:teacherId/reviews/:reviewId/like', TeacherCo
 router.put('/teachers/personal/:teacherId/reviews/:reviewId/like', TeacherController.likePersonalReview);
 router.put('/teachers/professional/:teacherId/reviews/:reviewId/dislike', TeacherController.dislikeProfessionalReview);
 router.put('/teachers/personal/:teacherId/reviews/:reviewId/dislike', TeacherController.dislikePersonalReview);
+router.get('/teachers/home', TeacherController.getHomeTeachers);
+router.patch('/admin/teachers/:id/toggle-home', verifyAdmin, verifyAuth, TeacherController.toggleHomeVisibility);
 
 // Registration Routes
 router.post('/submit', 
